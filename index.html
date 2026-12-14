@@ -1,0 +1,129 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KPE Employee QR Scanner</title>
+
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+  <style>
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: Arial, sans-serif;
+      background: #f0f6ff;
+      color: #17345c;
+      text-align: center;
+    }
+
+    .container {
+      max-width: 480px;
+      margin: 30px auto;
+      padding: 22px;
+      background: white;
+      border-radius: 16px;
+      box-shadow: 0 4px 18px rgba(0,0,0,.08);
+    }
+
+    h2 { color: #174a85; }
+
+    #qr-reader {
+      width: 100%;
+      margin: 20px auto;
+    }
+
+    #message {
+      padding: 12px;
+      border-radius: 8px;
+      background: #eef5ff;
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+    }
+
+    .error { color: #b42318; }
+    .success { color: #087443; }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <h2>KPE Employee Portal</h2>
+    <p>Scan the official shop QR Code</p>
+
+    <div id="qr-reader"></div>
+    <p id="message">Preparing camera...</p>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const returnOrigin = params.get('returnOrigin');
+
+    const message = document.getElementById('message');
+    let scanner = null;
+    let scanCompleted = false;
+
+    function showMessage(text, type) {
+      message.textContent = text;
+      message.className = type || '';
+    }
+
+    async function startScanner() {
+      if (!returnOrigin) {
+        showMessage('Invalid return address. Please reopen from KPE Portal.', 'error');
+        return;
+      }
+
+      if (returnOrigin !== 'https://script.google.com') {
+        showMessage('Unrecognized KPE Portal address.', 'error');
+        return;
+      }
+
+      if (typeof Html5Qrcode === 'undefined') {
+        showMessage('QR Scanner library could not load. Check your internet connection.', 'error');
+        return;
+      }
+
+      scanner = new Html5Qrcode('qr-reader');
+
+      try {
+        showMessage('Opening camera...');
+
+        await scanner.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 250, height: 250 } },
+
+          async function(decodedText) {
+            if (scanCompleted) return;
+
+            scanCompleted = true;
+
+            try {
+              await scanner.stop();
+            } catch (e) {}
+
+            if (!window.opener || window.opener.closed) {
+              showMessage('KPE Portal window is not available. Please reopen the scanner.', 'error');
+              return;
+            }
+
+            window.opener.postMessage({
+              type: 'KPE_QR_SCANNED',
+              qrToken: decodedText.trim()
+            }, returnOrigin);
+
+            showMessage('QR scanned. Returning to KPE Portal...', 'success');
+          }
+        );
+
+        showMessage('Camera ready. Please scan the shop QR Code.');
+      } catch (error) {
+        showMessage('Unable to open camera. Please allow camera permission and try again. ' + error, 'error');
+      }
+    }
+
+    startScanner();
+  </script>
+</body>
+</html>
